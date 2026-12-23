@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Captura · VLS-H5</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0d10; color: #d6dbe1; font: 13px "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  #panel { position: absolute; left: 0; top: 0; bottom: 0; width: 320px; box-sizing: border-box; padding: 12px 14px; background: #14171c; border-right: 1px solid #262b33; display: flex; flex-direction: column; }
+  #view { position: absolute; left: 320px; top: 0; right: 0; bottom: 0; }
+  canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+  h1 { font-size: 15px; margin: 0; color: #fff; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #8a93a0; margin: 14px 0 6px; }
+  #status { margin: 4px 0 2px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #666; flex: none; }
+  .dot.ok { background: #3ddc84; } .dot.bad { background: #ff5c5c; }
+  #session { color: #6c7480; font-size: 11px; word-break: break-all; }
+  .row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+  .row label { flex: 1; color: #aab2bd; }
+  input[type=number] { background: #222831; color: #fff; border: 1px solid #333b46; border-radius: 4px; padding: 4px 6px; font: inherit; width: 70px; }
+  #pos { font-size: 24px; width: 100%; box-sizing: border-box; text-align: center; padding: 6px; }
+  button, select { background: #222831; color: #d6dbe1; border: 1px solid #333b46; border-radius: 4px; padding: 5px 9px; font: inherit; cursor: pointer; }
+  button:hover:not(:disabled) { background: #2c3440; }
+  button:disabled { opacity: .45; cursor: default; }
+  .posbox { display: flex; gap: 6px; align-items: stretch; }
+  .posbox button { font-size: 20px; width: 48px; }
+  #go { width: 100%; margin-top: 8px; padding: 12px; font-size: 16px; font-weight: 600; background: #2d4a75; border-color: #4a78b8; color: #fff; }
+  #go:hover:not(:disabled) { background: #355a8f; }
+  #bar { height: 6px; background: #222831; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  #bar div { height: 100%; width: 0; background: #f5c542; }
+  #msg { min-height: 34px; margin-top: 6px; padding: 6px 8px; border-radius: 4px; background: #1b1f26; }
+  #msg.ok { color: #6be38f; } #msg.warn { color: #ffb84d; } #msg.err { color: #ff6b6b; } #msg.info { color: #9aa3ad; }
+  #list { flex: 1; min-height: 80px; overflow-y: auto; border: 1px solid #262b33; border-radius: 4px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { position: sticky; top: 0; background: #1b1f26; color: #8a93a0; font-weight: 500; text-align: left; padding: 4px 6px; font-size: 11px; }
+  td { padding: 3px 6px; border-top: 1px solid #1e232b; }
+  tr { cursor: pointer; }
+  tr:hover td { background: #1e2530; }
+  tr.sel td { background: #2a3a55; color: #fff; }
+  td.warn { color: #ffb84d; }
+  td button { padding: 0 7px; font-size: 13px; }
+  .btns { display: flex; gap: 6px; margin-top: 8px; }
+  .btns button { flex: 1; }
+  #help { position: absolute; right: 12px; bottom: 8px; color: #6c7480; font-size: 12px; pointer-events: none; text-align: right; line-height: 1.5; }
+  #hud { position: absolute; left: 12px; top: 10px; color: #fff; font-size: 14px; pointer-events: none; text-shadow: 0 0 4px #000; }
+  #legend { position: absolute; left: 12px; bottom: 10px; color: #9aa3ad; font-size: 12px; pointer-events: none; }
+  #legend .g { display: inline-block; width: 120px; height: 8px; border-radius: 3px; vertical-align: middle; margin: 0 6px;
+               background: linear-gradient(90deg, #30123b, #4662d7 12%, #36aaf9 25%, #1ae4b6 37%, #72fe5e 50%, #c8ef34 62%, #faba39 75%, #f66b19 87%, #7a0403); }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Captura · VLS-H5</h1>
+  <div id="status"><span class="dot" id="dot"></span><span id="stxt">Conectando...</span></div>
+  <div id="session"></div>
+
+  <h2>Posição no trilho (cm)</h2>
+  <div class="posbox">
+    <button id="minus" title="Voltar um passo">−</button>
+    <input type="number" id="pos" value="0" step="any">
+    <button id="plus" title="Avançar um passo">+</button>
+  </div>
+  <div class="row"><label for="step">Passo (cm)</label><input type="number" id="step" value="0.5" step="any" min="0"></div>
+  <div class="row"><label for="secs">Tempo de captura (s)</label><input type="number" id="secs" value="1.5" step="0.5" min="0.5" max="10"></div>
+  <button id="go">Capturar  (espaço)</button>
+  <div id="bar"><div></div></div>
+  <div id="msg" class="info">Posicione o sensor, confira a posição e capture.</div>
+
+  <h2 id="lh">Capturas</h2>
+  <div id="list"><table><thead><tr><th>#</th><th>Posição</th><th>Pontos</th><th>Hora</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+
+  <h2>Visualização</h2>
+  <div class="row"><label>Cor</label>
+    <select id="mode"><option value="0">Distância</option><option value="1">Intensidade</option></select></div>
+  <div class="row"><label for="mini">Intensidade mínima <span id="miniv">0</span></label>
+    <input type="range" id="mini" min="0" max="255" value="0" style="width:120px"></div>
+  <div class="row"><label><input type="checkbox" id="ghost" checked> Sobrepor captura selecionada</label></div>
+
+  <div class="btns">
+    <button id="view3d">Ver em 3D</button>
+    <button id="quit">Encerrar</button>
+  </div>
+</div>
+
+<div id="view">
+  <canvas id="c"></canvas>
+  <div id="hud"></div>
+  <div id="legend"></div>
+  <div id="help">Roda: zoom · Arrastar: mover · Duplo clique: recentralizar<br>Espaço: capturar · ↑ ↓: avançar / voltar um passo</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = v => (Math.round(v * 1000) / 1000).toLocaleString("pt-BR");
+let S = null, sel = null, selPts = null, lastId = undefined, msgSeq = -1, rowsKey = "";
+const view = { range: 5, panX: 0, panY: 0 };
+
+// ---------- cores (turbo) ----------
+function turbo(x) {
+  x = Math.max(0, Math.min(1, x));
+  const x2 = x * x, x3 = x2 * x, x4 = x3 * x, x5 = x4 * x;
+  const r = 0.13572138 + 4.61539260 * x - 42.66032258 * x2 + 132.13108234 * x3 - 152.94239396 * x4 + 59.28637943 * x5;
+  const g = 0.09140261 + 2.19418839 * x + 4.84296658 * x2 - 14.18503333 * x3 + 4.27729857 * x4 + 2.82956604 * x5;
+  const b = 0.10667330 + 12.64194608 * x - 60.58204836 * x2 + 110.36276771 * x3 - 89.90310912 * x4 + 27.34824973 * x5;
+  const c = v => Math.round(Math.max(0, Math.min(1, v)) * 255);
+  return `rgb(${c(r)},${c(g)},${c(b)})`;
+}
+const PALETTE = Array.from({ length: 64 }, (_, i) => turbo(i / 63));
+
+// ---------- desenho ----------
+const canvas = $("c"), ctx = canvas.getContext("2d");
+function draw() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#0b0d10"; ctx.fillRect(0, 0, w, h);
+  const cx = w / 2 + view.panX, cy = h / 2 + view.panY;
+  const s = Math.min(w, h) / 2 / view.range;               // pixels por metro
+  const X = (a, d) => cx + d * Math.cos(a) * s, Y = (a, d) => cy - d * Math.sin(a) * s;
+
+  // anéis
+  const step = view.range > 3 ? 1 : view.range > 1.2 ? 0.5 : 0.25;
+  const rmax = Math.floor(view.range * 0.98 / step) * step;
+  ctx.lineWidth = 1; ctx.font = "12px Segoe UI, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (let r = step; r <= rmax + 1e-6; r += step) {
+    ctx.strokeStyle = "#2a2f37"; ctx.beginPath(); ctx.arc(cx, cy, r * s, 0, 2 * Math.PI); ctx.stroke();
+    ctx.fillStyle = "#5c636d"; ctx.fillText(`${fmt(r)} m`, cx + r * s * 0.707 + 14, cy - r * s * 0.707);
+  }
+  // raios e ângulos
+  for (let deg = 0; deg < 360; deg += 30) {
+    const a = deg * Math.PI / 180;
+    ctx.strokeStyle = deg === 0 ? "#ff5050" : deg === 90 ? "#4fd26b" : "#262b33";
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(X(a, rmax), Y(a, rmax)); ctx.stroke();
+    ctx.fillStyle = deg === 0 ? "#ff6b6b" : deg === 90 ? "#62d97a" : "#8a93a0";
+    ctx.fillText(deg === 0 ? "0° (X)" : deg === 90 ? "90° (Y)" : `${deg}°`, X(a, rmax + 0.09 * view.range), Y(a, rmax + 0.09 * view.range));
+  }
+  // seta do sensor
+  const ah = 0.04 * view.range;
+  ctx.strokeStyle = "#ff5050"; ctx.lineWidth = 2; ctx.beginPath();
+  ctx.moveTo(X(0, rmax), Y(0, rmax)); ctx.lineTo(cx + (rmax - ah) * s, cy - ah * 0.6 * s);
+  ctx.moveTo(X(0, rmax), Y(0, rmax)); ctx.lineTo(cx + (rmax - ah) * s, cy + ah * 0.6 * s); ctx.stroke();
+
+  // captura selecionada (fantasma)
+  if ($("ghost").checked && selPts) {
+    ctx.fillStyle = "rgba(200,210,225,0.45)";
+    for (let k = 0; k < selPts.a.length; k++) {
+      const a = selPts.a[k] * Math.PI / 180, d = selPts.d[k];
+      ctx.fillRect(X(a, d) - 2, Y(a, d) - 2, 4, 4);
+    }
+  }
+  // pontos ao vivo
+  if (S && S.live) {
+    const mode = +$("mode").value, minI = +$("mini").value, L = S.live;
+    for (let k = 0; k < L.a.length; k++) {
+      if (L.i[k] < minI) continue;
+      const a = L.a[k] * Math.PI / 180, d = L.d[k] / 1000;
+      const t = mode === 0 ? d / view.range : (L.i[k] - minI) / Math.max(255 - minI, 1);
+      ctx.fillStyle = PALETTE[Math.max(0, Math.min(63, Math.round(t * 63)))];
+      ctx.beginPath(); ctx.arc(X(a, d), Y(a, d), 2.2, 0, 2 * Math.PI); ctx.fill();
+    }
+  }
+  ctx.fillStyle = "#ff5050"; ctx.beginPath(); ctx.arc(cx, cy, 4, 0, 2 * Math.PI); ctx.fill();
+
+  const mode = +$("mode").value;
+  $("legend").innerHTML = mode === 0
+    ? `0 m<span class="g"></span>${view.range.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} m`
+    : `${$("mini").value}<span class="g"></span>255`;
+}
+new ResizeObserver(draw).observe(canvas);
+
+// ---------- zoom e movimento ----------
+canvas.addEventListener("wheel", e => { e.preventDefault(); view.range = Math.max(0.3, Math.min(8, view.range * Math.exp(e.deltaY * 0.0012))); draw(); }, { passive: false });
+let drag = null;
+canvas.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener("pointerup", () => drag = null);
+canvas.addEventListener("pointermove", e => {
+  if (!drag) return;
+  view.panX += e.clientX - drag.x; view.panY += e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY }; draw();
+});
+canvas.addEventListener("dblclick", () => { view.panX = view.panY = 0; view.range = 5; draw(); });
+
+// ---------- comunicação ----------
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  return r.json();
+}
+function setMsg(kind, text) { const m = $("msg"); m.className = kind; m.textContent = text; }
+async function select(id) {
+  sel = id; selPts = null;
+  if (id !== null) { const r = await fetch(`/api/points?id=${id}`); selPts = await r.json(); }
+  renderRows(true); draw();
+}
+
+function renderRows(force) {
+  const caps = S ? S.captures : [];
+  const key = JSON.stringify(caps.map(c => [c.id, c.n])) + sel;
+  if (!force && key === rowsKey) return;
+  rowsKey = key;
+  const count = {}; caps.forEach(c => count[c.cm] = (count[c.cm] || 0) + 1);
+  $("lh").textContent = `Capturas (${caps.length})`;
+  $("rows").innerHTML = "";
+  for (const c of caps) {
+    const tr = document.createElement("tr");
+    if (c.id === sel) tr.className = "sel";
+    const dup = count[c.cm] > 1;
+    tr.innerHTML = `<td>${c.id}</td><td class="${dup ? "warn" : ""}" title="${dup ? "posição repetida" : ""}">${fmt(c.cm)} cm</td>` +
+                   `<td class="${c.n < 100 ? "warn" : ""}">${c.n}</td><td>${c.time}</td><td><button title="Apagar">×</button></td>`;
+    tr.onclick = () => select(c.id === sel ? null : c.id);
+    tr.querySelector("button").onclick = async e => {
+      e.stopPropagation();
+      if (!confirm(`Apagar a captura ${c.id} (${fmt(c.cm)} cm)?`)) return;
+      if (sel === c.id) { sel = null; selPts = null; }
+      await post("/api/delete", { id: c.id });
+    };
+    $("rows").appendChild(tr);
+  }
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/state");
+    S = await r.json();
+    update();
+  } catch (e) {
+    $("dot").className = "dot bad"; $("stxt").textContent = "Sem resposta do capture.py";
+    $("go").disabled = true;
+  }
+  setTimeout(poll, 100);
+}
+
+function update() {
+  $("session").textContent = S.session;
+  if (S.error) { $("dot").className = "dot bad"; $("stxt").textContent = S.error; }
+  else if (S.connected) { $("dot").className = "dot ok"; $("stxt").textContent = `${S.port} · ${S.rate.toLocaleString("pt-BR")} pontos/s · erros: ${S.errors}`; }
+  else { $("dot").className = "dot"; $("stxt").textContent = `Conectando em ${S.port}...`; }
+
+  const busy = S.capturing !== null;
+  $("go").disabled = busy || !S.connected;
+  $("go").textContent = busy ? "Capturando... não mexa no sensor" : "Capturar  (espaço)";
+  $("bar").firstChild.style.width = busy ? `${S.capturing * 100}%` : "0";
+
+  if (S.msg_seq !== msgSeq) {
+    if (msgSeq !== -1 && S.message) setMsg(S.message.kind, S.message.text);
+    msgSeq = S.msg_seq;
+  }
+  if (lastId === undefined) lastId = S.last_id;
+  else if (S.last_id !== lastId) {                 // captura nova: avança a posição e sobrepõe
+    lastId = S.last_id;
+    const c = S.captures.find(x => x.id === lastId);
+    if (c) { $("pos").value = +(c.cm + (+$("step").value || 0)).toFixed(4); select(lastId); }
+  }
+  renderRows(false);
+  $("hud").textContent = busy ? "Capturando..." : `Próxima posição: ${fmt(+$("pos").value)} cm`;
+  draw();
+}
+
+// ---------- ações ----------
+async function capture() {
+  if (!S || !S.connected || S.capturing !== null) return;
+  const cm = parseFloat(String($("pos").value).replace(",", "."));
+  if (isNaN(cm)) { setMsg("err", "Posição inválida"); return; }
+  if (S.captures.some(c => Math.abs(c.cm - cm) < 1e-6) &&
+      !confirm(`Já existe uma captura em ${fmt(cm)} cm. Capturar de novo?`)) return;
+  const secs = Math.max(0.5, +$("secs").value || 1.5);
+  const r = await post("/api/capture", { cm, seconds: secs });
+  if (r.ok) setMsg("info", `Capturando em ${fmt(cm)} cm...`);
+  else setMsg("err", "Não foi possível iniciar a captura");
+}
+const nudge = k => { $("pos").value = +((+$("pos").value || 0) + k * (+$("step").value || 0)).toFixed(4); update(); };
+$("go").onclick = capture;
+$("plus").onclick = () => nudge(1);
+$("minus").onclick = () => nudge(-1);
+$("pos").addEventListener("keydown", e => { if (e.key === "Enter") capture(); });
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" && e.target.type !== "checkbox" && e.target.type !== "range") return;
+  if (e.key === " ") { e.preventDefault(); capture(); }
+  if (e.key === "ArrowUp") { e.preventDefault(); nudge(1); }
+  if (e.key === "ArrowDown") { e.preventDefault(); nudge(-1); }
+});
+$("mini").oninput = () => { $("miniv").textContent = $("mini").value; draw(); };
+$("mode").onchange = draw;
+$("ghost").onchange = draw;
+$("view3d").onclick = async () => {
+  setMsg("info", "Gerando visualização 3D...");
+  const r = await post("/api/reconstruct");
+  setMsg(r.ok ? "ok" : "err", r.ok ? "Visualização 3D aberta em outra aba" : r.error);
+};
+$("quit").onclick = async () => {
+  if (!confirm("Encerrar a captura e desligar o LiDAR?")) return;
+  await post("/api/quit");
+  document.body.innerHTML = "<p style='padding:24px;font-size:15px'>Captura encerrada. Pode fechar esta aba.</p>";
+};
+
+poll();
+</script>
+</body>
+</html>

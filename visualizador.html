@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>__TITLE__</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0d10; color: #d6dbe1; font: 13px "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  #panel { position: absolute; left: 0; top: 0; bottom: 0; width: 290px; box-sizing: border-box; padding: 12px 14px; background: #14171c; border-right: 1px solid #262b33; overflow-y: auto; }
+  #view { position: absolute; left: 290px; top: 0; right: 0; bottom: 0; }
+  canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  h1 { font-size: 15px; margin: 0 0 2px; color: #fff; }
+  .sub { color: #8a93a0; margin-bottom: 4px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #8a93a0; margin: 16px 0 6px; }
+  .row { display: flex; justify-content: space-between; align-items: center; margin: 5px 0 2px; }
+  .val { color: #fff; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; margin: 2px 0; }
+  select, button { background: #222831; color: #d6dbe1; border: 1px solid #333b46; border-radius: 4px; padding: 4px 8px; font: inherit; }
+  select { width: 100%; }
+  button:hover { background: #2c3440; }
+  button.on { background: #2d4a75; border-color: #4a78b8; color: #fff; }
+  .btns { display: flex; gap: 4px; }
+  .btns > * { flex: 1; }
+  #bar { height: 10px; border-radius: 3px; margin-top: 8px;
+         background: linear-gradient(90deg, #30123b, #4662d7 12%, #36aaf9 25%, #1ae4b6 37%, #72fe5e 50%, #c8ef34 62%, #faba39 75%, #f66b19 87%, #7a0403); }
+  #slices { max-height: 230px; overflow-y: auto; border: 1px solid #262b33; border-radius: 4px; margin-top: 6px; }
+  #slices div { display: flex; align-items: center; gap: 6px; padding: 2px 6px; cursor: pointer; font-variant-numeric: tabular-nums; }
+  #slices div:hover { background: #1e2530; }
+  #slices div.cur { background: #2a3a55; color: #fff; }
+  #slices div.off { color: #5c636d; }
+  .sec { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+  .sec input[type=number] { width: 58px; background: #222831; color: #fff; border: 1px solid #333b46; border-radius: 4px; padding: 3px 5px; font: inherit; }
+  .sec button { padding: 2px 8px; }
+  .lbl { position: absolute; pointer-events: none; font-size: 12px; color: #cfd6df; transform: translate(-50%, -50%); text-shadow: 0 0 3px #000, 0 0 3px #000; white-space: nowrap; }
+  #hud { position: absolute; left: 12px; top: 10px; font-size: 15px; color: #fff; pointer-events: none; text-shadow: 0 0 4px #000; }
+  #help { position: absolute; right: 12px; bottom: 8px; color: #6c7480; font-size: 12px; pointer-events: none; text-align: right; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Nuvem 3D · VLS-H5</h1>
+  <div class="sub" id="info"></div>
+
+  <h2>Cor</h2>
+  <select id="mode">
+    <option value="0">Distância ao sensor</option>
+    <option value="1">Intensidade</option>
+    <option value="2">Posição no trilho</option>
+  </select>
+  <div id="bar"></div>
+  <div class="row" style="color:#8a93a0;margin:2px 0"><span id="cmin"></span><span id="cmax"></span></div>
+
+  <h2>Distância ao sensor</h2>
+  <div class="row">Mínima <span class="val" id="minv"></span></div>
+  <input type="range" id="mind" step="0.05">
+  <div class="row">Máxima <span class="val" id="maxv"></span></div>
+  <input type="range" id="maxd" step="0.05">
+
+  <h2>Intensidade</h2>
+  <div class="row">Mínima <span class="val" id="miniv"></span></div>
+  <input type="range" id="mini" min="0" max="255" step="1" value="0">
+
+  <h2>Setores angulares</h2>
+  <label class="row" style="justify-content:flex-start;gap:6px"><input type="checkbox" id="secOn"> Mostrar só estes setores</label>
+  <div id="secList"></div>
+  <button id="secAdd" style="width:100%;margin-top:2px">+ Adicionar setor</button>
+
+  <h2>Fatias</h2>
+  <div class="btns"><button id="mRange">Intervalo</button><button id="mSingle">Uma por vez</button></div>
+  <div id="rangeBox">
+    <div class="row">De <span class="val" id="lov"></span></div>
+    <input type="range" id="lo" step="1">
+    <div class="row">Até <span class="val" id="hiv"></span></div>
+    <input type="range" id="hi" step="1">
+  </div>
+  <div id="singleBox">
+    <div class="btns" style="margin-top:6px"><button id="prev">◀</button><span class="val" id="curv" style="flex:2;text-align:center;align-self:center"></span><button id="next">▶</button></div>
+    <input type="range" id="cur" step="1">
+    <label class="row" style="justify-content:flex-start;gap:6px"><input type="checkbox" id="ghost" checked> Mostrar as outras em cinza</label>
+  </div>
+  <div class="btns" style="margin-top:8px"><button id="all">Todas</button><button id="none">Nenhuma</button><button id="inv">Inverter</button></div>
+  <div id="slices"></div>
+
+  <h2>Vista</h2>
+  <div class="btns">
+    <button data-v="front" title="Olhando ao longo do trilho">Frente</button>
+    <button data-v="top">Topo</button>
+    <button data-v="side">Lateral</button>
+    <button data-v="iso">3D</button>
+  </div>
+  <div class="btns" style="margin-top:4px"><button id="center">Centralizar</button><button id="png">Salvar PNG</button></div>
+  <div class="row">Tamanho do ponto <span class="val" id="psv"></span></div>
+  <input type="range" id="ps" min="1" max="8" step="0.5" value="2.5">
+  <div class="row">Girar plano do sensor <span class="val" id="rotv"></span></div>
+  <input type="range" id="rot" min="-180" max="180" step="1" value="0">
+  <label class="row" style="justify-content:flex-start;gap:6px"><input type="checkbox" id="flip"> Inverter sentido do trilho</label>
+  <label class="row" style="justify-content:flex-start;gap:6px"><input type="checkbox" id="guides" checked> Transferidor e eixos</label>
+</div>
+
+<div id="view">
+  <canvas id="c"></canvas>
+  <div id="labels"></div>
+  <div id="hud"></div>
+  <div id="help">Arrastar: girar · Botão direito ou Shift + arrastar: mover · Roda: zoom<br>← →: fatia anterior / próxima</div>
+</div>
+
+<script>
+const META = __META__;
+const B64 = "__DATA__";
+
+// ---------- dados ----------
+const bin = atob(B64);
+const bytes = new Uint8Array(bin.length);
+for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+const DATA = new Float32Array(bytes.buffer);      // x, y, trilho, distância, intensidade, fatia
+const N = DATA.length / 6, NS = META.slices.length;
+const $ = id => document.getElementById(id);
+const fmtCm = cm => (Math.round(cm * 100) / 100).toLocaleString("pt-BR") + " cm";
+const fmtM = m => m.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " m";
+
+$("info").textContent = `${N.toLocaleString("pt-BR")} pontos · ${NS} fatias · ${fmtCm(META.slices[0].cm)} a ${fmtCm(META.slices[NS - 1].cm)}`;
+
+// ---------- WebGL ----------
+const canvas = $("c");
+const gl = canvas.getContext("webgl2", { antialias: true, preserveDrawingBuffer: true });
+if (!gl) document.body.innerHTML = "<p style='padding:20px'>Seu navegador não tem WebGL2. Use Chrome, Edge ou Firefox atualizados.</p>";
+
+function shader(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+function program(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
+  return { p, u };
+}
+
+const P = program(`#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in float aDist;
+layout(location=2) in float aInt;
+layout(location=3) in float aSlice;
+uniform mat4 uMVP;
+uniform float uSize, uMinD, uMaxD, uLo, uHi, uCur, uMinI;
+uniform int uMode, uSingle, uGhost;
+uniform vec2 uRail;
+uniform vec2 uSec[8];
+uniform int uNSec;
+uniform sampler2D uMask;
+out vec3 vColor;
+vec3 turbo(float x) {
+  const vec4 r4 = vec4(0.13572138, 4.61539260, -42.66032258, 132.13108234);
+  const vec4 g4 = vec4(0.09140261, 2.19418839, 4.84296658, -14.18503333);
+  const vec4 b4 = vec4(0.10667330, 12.64194608, -60.58204836, 110.36276771);
+  const vec2 r2 = vec2(-152.94239396, 59.28637943);
+  const vec2 g2 = vec2(4.27729857, 2.82956604);
+  const vec2 b2 = vec2(-89.90310912, 27.34824973);
+  vec4 v4 = vec4(1.0, x, x * x, x * x * x);
+  vec2 v2 = v4.zw * v4.z;
+  return vec3(dot(v4, r4) + dot(v2, r2), dot(v4, g4) + dot(v2, g2), dot(v4, b4) + dot(v2, b2));
+}
+void main() {
+  int s = int(aSlice + 0.5);
+  bool visible = texelFetch(uMask, ivec2(s % 1024, s / 1024), 0).r > 0.5;
+  bool hide = !visible || aDist < uMinD || aDist > uMaxD || aInt < uMinI;
+  bool ghost = false;
+  if (uSingle == 1) {
+    if (abs(aSlice - uCur) > 0.5) { if (uGhost == 1) ghost = true; else hide = true; }
+  } else if (aSlice < uLo - 0.5 || aSlice > uHi + 0.5) hide = true;
+  if (uNSec > 0) {
+    float a = degrees(atan(aPos.y, aPos.x));
+    if (a < 0.0) a += 360.0;
+    bool inside = false;
+    for (int i = 0; i < 8; i++) {
+      if (i >= uNSec) break;
+      vec2 s = uSec[i];
+      if (s.x <= s.y) { if (a >= s.x && a <= s.y) inside = true; }
+      else if (a >= s.x || a <= s.y) inside = true;          // setor que passa pelo 0°
+    }
+    if (!inside) hide = true;
+  }
+  if (hide) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+  float t;
+  if (uMode == 0) t = (aDist - uMinD) / max(uMaxD - uMinD, 1e-6);
+  else if (uMode == 1) t = (aInt - uMinI) / max(255.0 - uMinI, 1.0);
+  else t = (aPos.z - uRail.x) / max(uRail.y - uRail.x, 1e-6);
+  vColor = ghost ? vec3(0.26, 0.28, 0.32) : turbo(clamp(t, 0.0, 1.0));
+  gl_Position = uMVP * vec4(aPos, 1.0);
+  gl_PointSize = ghost ? max(1.0, uSize * 0.6) : uSize;
+}`, `#version 300 es
+precision mediump float;
+in vec3 vColor; out vec4 o;
+void main() { vec2 d = gl_PointCoord - 0.5; if (dot(d, d) > 0.25) discard; o = vec4(vColor, 1.0); }`);
+
+const L = program(`#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aCol;
+uniform mat4 uMVP; out vec3 vC;
+void main() { vC = aCol; gl_Position = uMVP * vec4(aPos, 1.0); }`, `#version 300 es
+precision mediump float;
+in vec3 vC; out vec4 o;
+void main() { o = vec4(vC, 1.0); }`);
+
+const pointVAO = gl.createVertexArray();
+gl.bindVertexArray(pointVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, DATA, gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 24, 12);
+gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 24, 16);
+gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 24, 20);
+
+const lineVAO = gl.createVertexArray();
+const lineBuf = gl.createBuffer();
+gl.bindVertexArray(lineVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+let lineCount = 0;
+
+// máscara de fatias visíveis (textura 1024 x linhas)
+const MASK_ROWS = Math.ceil(NS / 1024);
+const mask = new Uint8Array(1024 * MASK_ROWS).fill(255);
+const maskTex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, maskTex);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+function uploadMask() {
+  gl.bindTexture(gl.TEXTURE_2D, maskTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1024, MASK_ROWS, 0, gl.RED, gl.UNSIGNED_BYTE, mask);
+}
+uploadMask();
+
+// ---------- matrizes (coluna-major) ----------
+function mul(a, b) {
+  const o = new Float32Array(16);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = s;
+  }
+  return o;
+}
+function perspective(fovy, aspect, n, f) {
+  const t = 1 / Math.tan(fovy / 2);
+  return new Float32Array([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]);
+}
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+function lookAt(eye, target, up) {
+  const z = norm(sub(eye, target)), x = norm(cross(up, z)), y = cross(z, x);
+  return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, eye), -dot(y, eye), -dot(z, eye), 1]);
+}
+function modelMatrix() {
+  const a = st.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), f = st.flip ? -1 : 1;
+  return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, f, 0, 0, 0, 0, 1]);
+}
+function applyModel(p) {
+  const m = modelMatrix();
+  return [m[0] * p[0] + m[4] * p[1], m[1] * p[0] + m[5] * p[1], m[10] * p[2]];
+}
+
+// ---------- estado ----------
+const railMin = META.rail[0], railMax = META.rail[1];
+const st = {
+  mode: 0, minD: 0, maxD: META.dmax, single: false, lo: 0, hi: NS - 1, cur: 0, ghost: true,
+  size: 2.5, rot: 0, flip: false, guides: true,
+  secOn: false, sectors: [[30, 150], [210, 330]], minI: 0,
+};
+const cam = { target: [0, 0, 0], dist: 5, yaw: -0.7, pitch: 0.45, fov: 45 * Math.PI / 180 };
+
+function camBasis() {
+  const cp = Math.cos(cam.pitch);
+  const dir = [cp * Math.sin(cam.yaw), Math.sin(cam.pitch), cp * Math.cos(cam.yaw)];
+  const eye = [cam.target[0] + cam.dist * dir[0], cam.target[1] + cam.dist * dir[1], cam.target[2] + cam.dist * dir[2]];
+  const z = norm(dir), x = norm(cross([0, 1, 0], z)), y = cross(z, x);
+  return { eye, x, y };
+}
+
+// ---------- guias: transferidor, eixos, trilho ----------
+const labelsDiv = $("labels");
+let labels = [];
+function addLabel(text, pos, color) {
+  const el = document.createElement("div");
+  el.className = "lbl"; el.textContent = text; if (color) el.style.color = color;
+  labelsDiv.appendChild(el); labels.push({ el, pos });
+}
+function guidePlaneZ() { return META.slices[st.single ? st.cur : st.lo].cm / 100; }
+
+function buildGuides() {
+  labelsDiv.innerHTML = ""; labels = [];
+  const v = [];
+  const line = (a, b, c) => v.push(...a, ...c, ...b, ...c);
+  const z = guidePlaneZ();
+  const R = Math.max(st.maxD, 0.5);
+  const step = R > 3 ? 1 : 0.5;
+  const ringCol = [0.23, 0.26, 0.31];
+  for (let r = step; r <= R + 1e-6; r += step) {
+    const seg = 128;
+    for (let i = 0; i < seg; i++) {
+      const a0 = i / seg * 2 * Math.PI, a1 = (i + 1) / seg * 2 * Math.PI;
+      line([r * Math.cos(a0), r * Math.sin(a0), z], [r * Math.cos(a1), r * Math.sin(a1), z], ringCol);
+    }
+    addLabel(`${r.toLocaleString("pt-BR")} m`, [r * Math.cos(Math.PI / 4), r * Math.sin(Math.PI / 4), z], "#6c7480");
+  }
+  for (let deg = 0; deg < 360; deg += 30) {
+    const a = deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    let col = [0.30, 0.33, 0.38], txt = `${deg}°`, tc = "#9aa3ad";
+    if (deg === 0) { col = [1.0, 0.32, 0.32]; txt = "0° (X)"; tc = "#ff6b6b"; }
+    if (deg === 90) { col = [0.35, 0.85, 0.45]; txt = "90° (Y)"; tc = "#62d97a"; }
+    line([0, 0, z], [R * ca, R * sa, z], col);
+    addLabel(txt, [R * 1.08 * ca, R * 1.08 * sa, z], tc);
+  }
+  // setores ativos em amarelo
+  if (st.secOn) {
+    const yellow = [0.96, 0.77, 0.26];
+    for (const [a0, a1] of st.sectors) {
+      const r0 = a0 * Math.PI / 180;
+      const span = ((a1 - a0) % 360 + 360) % 360;
+      const r1 = r0 + span * Math.PI / 180;
+      line([0, 0, z], [R * Math.cos(r0), R * Math.sin(r0), z], yellow);
+      line([0, 0, z], [R * Math.cos(r1), R * Math.sin(r1), z], yellow);
+      const seg = Math.max(2, Math.ceil(span / 3));
+      for (let i = 0; i < seg; i++) {
+        const t0 = r0 + (r1 - r0) * i / seg, t1 = r0 + (r1 - r0) * (i + 1) / seg;
+        line([R * Math.cos(t0), R * Math.sin(t0), z], [R * Math.cos(t1), R * Math.sin(t1), z], yellow);
+      }
+    }
+  }
+  // seta do sensor (0°)
+  const h = R * 0.06;
+  line([R, 0, z], [R - h, h * 0.6, z], [1, 0.32, 0.32]);
+  line([R, 0, z], [R - h, -h * 0.6, z], [1, 0.32, 0.32]);
+  // trilho
+  const blue = [0.29, 0.64, 1.0];
+  line([0, 0, railMin], [0, 0, railMax], blue);
+  const pad = Math.max((railMax - railMin) * 0.05, 0.02);
+  line([0, 0, railMax], [0, 0, railMax + pad], blue);
+  addLabel(`trilho ${fmtCm(railMin * 100)}`, [R * 0.12, R * 0.05, railMin - pad], "#4aa3ff");
+  addLabel(`${fmtCm(railMax * 100)} ▸`, [R * 0.12, R * 0.05, railMax + pad * 1.6], "#4aa3ff");
+  addLabel("sensor", [0, -R * 0.06, z], "#ff6b6b");
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
+  lineCount = v.length / 6;
+  labelsDiv.style.display = st.guides ? "" : "none";
+}
+
+// ---------- desenho ----------
+let mvp = null, pending = false;
+function requestDraw() { if (!pending) { pending = true; requestAnimationFrame(draw); } }
+
+function draw() {
+  pending = false;
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  }
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0.043, 0.051, 0.063, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+
+  const { eye } = camBasis();
+  const proj = perspective(cam.fov, w / h, cam.dist * 0.005, cam.dist * 200);
+  mvp = mul(mul(proj, lookAt(eye, cam.target, [0, 1, 0])), modelMatrix());
+
+  gl.useProgram(P.p);
+  gl.uniformMatrix4fv(P.u.uMVP, false, mvp);
+  gl.uniform1f(P.u.uSize, st.size * dpr);
+  gl.uniform1f(P.u.uMinD, st.minD); gl.uniform1f(P.u.uMaxD, st.maxD); gl.uniform1f(P.u.uMinI, st.minI);
+  gl.uniform1f(P.u.uLo, st.lo); gl.uniform1f(P.u.uHi, st.hi); gl.uniform1f(P.u.uCur, st.cur);
+  gl.uniform1i(P.u.uMode, st.mode); gl.uniform1i(P.u.uSingle, st.single ? 1 : 0); gl.uniform1i(P.u.uGhost, st.ghost ? 1 : 0);
+  gl.uniform2f(P.u.uRail, railMin, railMax);
+  const secs = st.secOn ? st.sectors.slice(0, 8) : [];
+  const secArr = new Float32Array(16);
+  secs.forEach((s, i) => { secArr[2 * i] = s[0]; secArr[2 * i + 1] = s[1]; });
+  gl.uniform2fv(P.u["uSec[0]"], secArr);
+  gl.uniform1i(P.u.uNSec, secs.length);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, maskTex); gl.uniform1i(P.u.uMask, 0);
+  gl.bindVertexArray(pointVAO);
+  gl.drawArrays(gl.POINTS, 0, N);
+
+  if (st.guides) {
+    gl.useProgram(L.p);
+    gl.uniformMatrix4fv(L.u.uMVP, false, mvp);
+    gl.bindVertexArray(lineVAO);
+    gl.depthFunc(gl.LEQUAL);                 // linhas desenhadas depois (setores) ficam por cima
+    gl.drawArrays(gl.LINES, 0, lineCount);
+    gl.depthFunc(gl.LESS);
+    for (const l of labels) {
+      const p = l.pos;
+      const cx = mvp[0] * p[0] + mvp[4] * p[1] + mvp[8] * p[2] + mvp[12];
+      const cy = mvp[1] * p[0] + mvp[5] * p[1] + mvp[9] * p[2] + mvp[13];
+      const cw = mvp[3] * p[0] + mvp[7] * p[1] + mvp[11] * p[2] + mvp[15];
+      if (cw <= 0) { l.el.style.display = "none"; continue; }
+      l.el.style.display = "";
+      l.el.style.left = ((cx / cw) * 0.5 + 0.5) * w + "px";
+      l.el.style.top = (0.5 - (cy / cw) * 0.5) * h + "px";
+    }
+  }
+  $("hud").textContent = st.single
+    ? `Fatia ${st.cur + 1} / ${NS}  ·  ${fmtCm(META.slices[st.cur].cm)}`
+    : `Fatias ${st.lo + 1} a ${st.hi + 1}  ·  ${fmtCm(META.slices[st.lo].cm)} a ${fmtCm(META.slices[st.hi].cm)}`;
+}
+new ResizeObserver(requestDraw).observe(canvas);
+
+// ---------- câmera e vistas ----------
+function center() {
+  const b = META.bbox;
+  let c = [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2, (b[0][2] + b[1][2]) / 2];
+  let span = Math.hypot(b[1][0] - b[0][0], b[1][1] - b[0][1], b[1][2] - b[0][2]);
+  if (st.single) { c = [0, 0, META.slices[st.cur].cm / 100]; span = 2.2 * Math.max(st.maxD, 0.5); }
+  cam.target = applyModel(c);
+  cam.dist = Math.max(span, 0.5) * 1.1;
+  requestDraw();
+}
+function setView(v) {
+  const views = { front: [0, 0], top: [-Math.PI / 2, 1.55], side: [-Math.PI / 2, 0], iso: [-0.7, 0.45] };
+  [cam.yaw, cam.pitch] = views[v];
+  requestDraw();
+}
+document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => setView(b.dataset.v));
+$("center").onclick = center;
+$("png").onclick = () => {
+  draw();
+  const a = document.createElement("a");
+  a.href = canvas.toDataURL("image/png"); a.download = "nuvem.png"; a.click();
+};
+
+let drag = null;
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+canvas.addEventListener("pointerdown", e => {
+  drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointerup", () => drag = null);
+canvas.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.pan) {
+    const { x, y } = camBasis();
+    const k = 2 * cam.dist * Math.tan(cam.fov / 2) / canvas.clientHeight;
+    for (let i = 0; i < 3; i++) cam.target[i] += (-dx * x[i] + dy * y[i]) * k;
+  } else {
+    cam.yaw -= dx * 0.006;
+    cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch + dy * 0.006));
+  }
+  requestDraw();
+});
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  cam.dist = Math.max(0.05, cam.dist * Math.exp(e.deltaY * 0.0012));
+  requestDraw();
+}, { passive: false });
+
+// ---------- painel ----------
+const sliceList = $("slices");
+META.slices.forEach((s, i) => {
+  const d = document.createElement("div");
+  const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = true;
+  cb.onclick = e => { e.stopPropagation(); mask[i] = cb.checked ? 255 : 0; d.classList.toggle("off", !cb.checked); uploadMask(); requestDraw(); };
+  const t = document.createElement("span"); t.textContent = `${i + 1}. ${fmtCm(s.cm)}  (${s.n} pts)`;
+  d.append(cb, t);
+  d.onclick = () => { setSingle(true); setCur(i); };
+  sliceList.appendChild(d);
+});
+function refreshList() {
+  [...sliceList.children].forEach((d, i) => {
+    d.firstChild.checked = mask[i] > 0; d.classList.toggle("off", mask[i] === 0);
+    d.classList.toggle("cur", st.single && i === st.cur);
+  });
+}
+function setMask(fn) { for (let i = 0; i < NS; i++) mask[i] = fn(i) ? 255 : 0; uploadMask(); refreshList(); requestDraw(); }
+$("all").onclick = () => setMask(() => true);
+$("none").onclick = () => setMask(() => false);
+$("inv").onclick = () => setMask(i => mask[i] === 0);
+
+function setupRange(id, min, max, value) { const r = $(id); r.min = min; r.max = max; r.value = value; return r; }
+const lo = setupRange("lo", 0, NS - 1, 0), hi = setupRange("hi", 0, NS - 1, NS - 1), cur = setupRange("cur", 0, NS - 1, 0);
+const mind = setupRange("mind", 0, META.dmax, 0), maxd = setupRange("maxd", 0, META.dmax, META.dmax);
+
+function updateLabels() {
+  $("lov").textContent = `${st.lo + 1} · ${fmtCm(META.slices[st.lo].cm)}`;
+  $("hiv").textContent = `${st.hi + 1} · ${fmtCm(META.slices[st.hi].cm)}`;
+  $("curv").textContent = `${st.cur + 1} · ${fmtCm(META.slices[st.cur].cm)}`;
+  $("minv").textContent = fmtM(st.minD); $("maxv").textContent = fmtM(st.maxD);
+  $("psv").textContent = st.size; $("rotv").textContent = `${st.rot}°`;
+  $("miniv").textContent = st.minI;
+  const ranges = [[fmtM(st.minD), fmtM(st.maxD)], [String(st.minI), "255"], [fmtCm(railMin * 100), fmtCm(railMax * 100)]];
+  [$("cmin").textContent, $("cmax").textContent] = ranges[st.mode];
+  $("mRange").classList.toggle("on", !st.single); $("mSingle").classList.toggle("on", st.single);
+  $("rangeBox").style.display = st.single ? "none" : ""; $("singleBox").style.display = st.single ? "" : "none";
+}
+function changed(guides) { updateLabels(); if (guides) buildGuides(); requestDraw(); }
+
+function setSingle(on) { st.single = on; refreshList(); changed(true); }
+function setCur(i) {
+  st.cur = Math.max(0, Math.min(NS - 1, i)); cur.value = st.cur;
+  refreshList();
+  const el = sliceList.children[st.cur]; if (el) el.scrollIntoView({ block: "nearest" });
+  changed(true);
+}
+$("mRange").onclick = () => setSingle(false);
+$("mSingle").onclick = () => setSingle(true);
+$("prev").onclick = () => setCur(st.cur - 1);
+$("next").onclick = () => setCur(st.cur + 1);
+cur.oninput = () => setCur(+cur.value);
+lo.oninput = () => { st.lo = +lo.value; if (st.lo > st.hi) { st.hi = st.lo; hi.value = st.hi; } changed(true); };
+hi.oninput = () => { st.hi = +hi.value; if (st.hi < st.lo) { st.lo = st.hi; lo.value = st.lo; } changed(true); };
+mind.oninput = () => { st.minD = +mind.value; if (st.minD > st.maxD) { st.maxD = st.minD; maxd.value = st.maxD; } changed(true); };
+maxd.oninput = () => { st.maxD = +maxd.value; if (st.maxD < st.minD) { st.minD = st.maxD; mind.value = st.minD; } changed(true); };
+$("mini").oninput = e => { st.minI = +e.target.value; changed(false); };
+$("mode").onchange = e => { st.mode = +e.target.value; changed(false); };
+$("ghost").onchange = e => { st.ghost = e.target.checked; changed(false); };
+$("ps").oninput = e => { st.size = +e.target.value; changed(false); };
+$("rot").oninput = e => { st.rot = +e.target.value; changed(false); };
+$("flip").onchange = e => { st.flip = e.target.checked; center(); changed(false); };
+$("guides").onchange = e => { st.guides = e.target.checked; labelsDiv.style.display = st.guides ? "" : "none"; changed(false); };
+
+const secList = $("secList");
+function renderSectors() {
+  secList.innerHTML = "";
+  st.sectors.forEach((s, i) => {
+    const row = document.createElement("div"); row.className = "sec";
+    const mk = k => {
+      const inp = document.createElement("input");
+      inp.type = "number"; inp.min = 0; inp.max = 360; inp.step = 1; inp.value = s[k];
+      inp.oninput = () => {
+        const v = parseFloat(inp.value.replace(",", "."));
+        if (!isNaN(v)) { s[k] = Math.max(0, Math.min(360, v)); changed(true); }
+      };
+      return inp;
+    };
+    const del = document.createElement("button"); del.textContent = "×"; del.title = "Remover setor";
+    del.onclick = () => { st.sectors.splice(i, 1); renderSectors(); changed(true); };
+    const t1 = document.createElement("span"); t1.textContent = "de";
+    const t2 = document.createElement("span"); t2.textContent = "° a";
+    const t3 = document.createElement("span"); t3.textContent = "°"; t3.style.flex = "1";
+    row.append(t1, mk(0), t2, mk(1), t3, del);
+    secList.appendChild(row);
+  });
+  $("secAdd").disabled = st.sectors.length >= 8;
+}
+$("secAdd").onclick = () => { st.sectors.push([0, 90]); renderSectors(); changed(true); };
+$("secOn").onchange = e => { st.secOn = e.target.checked; changed(true); };
+renderSectors();
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" && e.target.type !== "checkbox" && e.target.type !== "range") return;
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+    e.preventDefault();
+    if (!st.single) setSingle(true);
+    setCur(st.cur + (e.key === "ArrowRight" ? 1 : -1));
+  }
+});
+
+updateLabels();
+buildGuides();
+center();
+</script>
+</body>
+</html>
